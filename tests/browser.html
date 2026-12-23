@@ -1,0 +1,213 @@
+<!doctype html><meta charset="utf-8"><title>Контрольное прохождение</title>
+<style>body{margin:0;background:#111}iframe{display:block;width:100vw;height:100vh;border:0}output{position:absolute;background:#202529;color:#b5edbf;bottom:0;left:0;padding:4px;font:11px monospace;pointer-events:none}</style>
+<iframe sandbox="allow-scripts allow-same-origin"></iframe><output>Загрузка</output>
+<script type="module">
+const frame=document.querySelector('iframe'),out=document.querySelector('output')
+const adapter=location.search.includes('adapter')
+let html=await (await fetch(adapter?'../websim/index.html':'../index.html')).text()
+if(adapter)html=html.replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js','/node_modules/three/build/three.module.js').replace('timeoutScale = 1','timeoutScale = .003')
+const storage=new Map()
+window.testStore=storage
+const init=`<script>
+Object.defineProperty(window,'localStorage',{value:{getItem:k=>parent.testStore.get(k)||null,setItem:(k,v)=>parent.testStore.set(k,v),removeItem:k=>parent.testStore.delete(k)}})
+window.websim={chat:{completions:{create:r=>parent.reply(r)}}};let nextFrame,ms=0;
+const nativeRAF=window.requestAnimationFrame.bind(window)
+window.requestAnimationFrame=fn=>{
+ if(!nextFrame||nextFrame===fn){nextFrame=fn;return 0}
+ return nativeRAF(fn)
+}
+window.tick=()=>nextFrame(ms+=100)
+if(parent.location.search.startsWith('?actor-')){
+ const output=parent.document.querySelector('output')
+ const flag=t=>{if(!output.textContent.includes('OK')&&!output.textContent.includes(t))output.textContent+=' · '+t}
+ const begin=AudioBufferSourceNode.prototype.start
+ AudioBufferSourceNode.prototype.start=function(...args){
+  if(this.buffer.duration>1&&!this.loop)flag('запуск '+this.buffer.duration.toFixed(1)+' c '+this.context.state)
+  return begin.apply(this,args)
+ }
+ const read=AnalyserNode.prototype.getFloatTimeDomainData
+ AnalyserNode.prototype.getFloatTimeDomainData=function(a){
+  read.call(this,a);flag('анализ '+this.context.state)
+  if(a.some(x=>Math.abs(x)>.01))parent.document.querySelector('output').textContent='Речь · OK'
+ }
+}
+HTML_CLOSE`.replace('HTML_CLOSE','<\/script>')
+html=html.replace('<body>','<body>'+init)
+let count=0
+const log=[]
+function note(t){log.push(t);out.textContent=log.join(' · ')}
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+async function load(){
+ await new Promise(resolve=>{frame.onload=resolve;frame.srcdoc=html})
+ frame.contentWindow.tick()
+}
+function check(v,t){if(!v)throw Error(t)}
+const save=()=>JSON.parse(storage.get('ochnaya-stavka-save-v1')).gameState
+const win=()=>frame.contentWindow,doc=()=>frame.contentDocument
+const $=s=>doc().querySelector(s)
+const visible=t=>doc().body.innerText.toLowerCase().includes(t.toLowerCase())
+function click(a){
+ const b=$('[data-a="'+a+'"]')
+ check(b&&!b.disabled&&b.getClientRects().length,'кнопка '+a)
+ b.click()
+}
+function key(code,type='keydown'){
+ doc().body.dispatchEvent(new (win().KeyboardEvent)(type,{bubbles:true,code,key:'ц'}))
+}
+function hit(code){key(code);key(code,'keyup')}
+function tick(n=1){while(n-->0)win().tick()}
+async function walk(code,steps){
+ key('Key'+code)
+ for(let i=0;i<steps;i++){
+  tick();if(i%6===5)await wait(1)
+ }
+ key('Key'+code,'keyup');tick()
+}
+function look(yaw,pitch){
+ const canvas=$('#world')
+ canvas.dispatchEvent(new (win().MouseEvent)('mousemove',{buttons:0,movementX:Math.round(-yaw/.0045),movementY:Math.round(-pitch/.0045),bubbles:true}));tick(4)
+}
+async function shot(name){
+ if(location.search==='?'+name){tick(28);await wait(300);out.hidden=true;await new Promise(()=>{})}
+}
+function target(t){check($('#target').innerText.includes(t),t+' / '+$('#target').innerText+' / '+$('#hud').innerText)}
+function select(id,v){const el=$('#'+id);el.value=v;el.dispatchEvent(new (win().Event)('change',{bubbles:true}))}
+async function ready(a){
+ for(let i=0;i<100;i++){if($('[data-a="'+a+'"]:enabled')?.getClientRects().length)return;await wait(55)}
+ throw Error('Не появилась кнопка '+a)
+}
+async function question(text){
+ const f=$('#question');f.value=text;f.dispatchEvent(new (win().Event)('input',{bubbles:true}));click('ask')
+}
+async function night(){click('end');await ready('back');check(visible('Утренняя сводка'),'утро');click('back');tick()}
+function accuse(who,why,what){
+ click('accuse');select('who',who);select('why',why);select('what',what);click('confirm')
+}
+try{
+if(adapter){
+ const queue=[]
+ window.reply=async ({messages})=>{
+  const response=queue.shift()
+  if(typeof response==='function')return {content:await response(messages)}
+  if(response===undefined)throw Error('Нет соединения')
+  return {content:response}
+ }
+ await load();await wait(180)
+ click('generated');click('default')
+ check(save().mode==='standard','отмена подготовки')
+ await walk('W',10);await walk('D',23);look(Math.PI,-.53);target('E —')
+ hit('KeyE');if(!save().found.ev_debt)hit('KeyE');check(visible('Долговая расписка'),'расписка');click('back')
+ look(2.46,.49);target('Глеб');hit('KeyE')
+ select('proof','ev_debt');click('showProof')
+ const q='Что вы можете сказать об этой улике?'
+ for(const entry of ['',undefined,async()=>{await wait(220);return 'Слишком поздно'}]){
+  queue.push(entry);await question(q);await ready('ask')
+  check(visible('Подозреваемый молчит')&&$('#question').value===q&&save().questions===6&&save().history.length===0,'обработка ошибки допроса')
+ }
+ note('Пустой ответ, сеть, тайм-аут')
+ let proof=false
+ queue.push(messages=>{proof=JSON.stringify(messages).includes('Долговая расписка');return 'Чашка стояла на столе.'})
+ await question(q);await ready('ask');await wait(235)
+ check(proof&&save().nerves.gleb===20&&save().history.length===1&&save().questions===5,'поздняя запись или предъявление')
+ select('proof','ev_debt');click('showProof');queue.push('На столе не было чашки.')
+ await question(q);await ready('ask');check(save().nerves.gleb===20,'повтор улики')
+ click('fromTalk')
+ const checks=doc().querySelectorAll('[data-record]');checks.forEach(el=>el.click())
+ queue.push('не JSON');click('check');await ready('check')
+ check([...checks].every(el=>el.checked)&&save().clues.length===0,'выделение')
+ queue.push(JSON.stringify({isContradiction:true,affectedCharacterIds:['gleb'],explanation:'Одно показание подтверждает чашку, другое отрицает.'}))
+ click('check');await ready('check');click('check');await ready('check')
+ check(save().clues.length===1&&save().nerves.gleb===45,'противоречие')
+ click('tab2');click('link');click('back')
+ for(let i=0;i<4;i++){queue.push('Это всё, что я знаю.');await question('Ещё что-нибудь?');await wait(20)}
+ check($('[data-a="ask"]').disabled&&save().questions===0,'седьмой вопрос')
+ click('back');note('Улика, сравнение, лимит')
+ click('face');queue.push('Я здесь.',undefined);click('meet');await ready('meet')
+ check(save().confrontations===2&&save().history.length===6,'частичная ставка')
+ queue.push('Да.','Нет.');click('meet');await ready('back');check(save().history.length===7&&save().confrontations===1,'повтор ставки')
+ click('back');note('Ошибка очной ставки')
+ queue.push('не JSON','ошибка')
+ await night();check(save().night===2&&save().questions===6&&save().found.ev_debt===1,'ночной сбой')
+ hit('Escape');click('menu');click('generated');click('replace')
+ queue.push('{}','{}','{}')
+ await ready('book');check(save().mode==='standard'&&save().night===1&&save().history.length===0,'возврат к стандартному делу')
+ note('Ошибки ночи и нового дела · OK')
+}else{
+
+ await load();await wait(150)
+ click('standard');tick();check(visible('Коридор')&&save().questions===6,'старт');note('Старт')
+ if(location.search==='?living'||location.search==='?wall'){
+  const slot='ochnaya-stavka-save-v1',snapshot=JSON.parse(storage.get(slot))
+  Object.assign(snapshot.gameState,{inspections:0,inspectionRoom:'study',found:{ev_cup:1,ev_will:1},position:location.search==='?wall'?{x:3.85,z:1.75,yaw:1.81,pitch:-.242}:{x:7.32,z:.09,yaw:Math.PI,pitch:-.697}})
+  storage.set(slot,JSON.stringify(snapshot))
+  await load();click('continue');tick(5)
+  if(location.search==='?wall')await shot('wall')
+  target('E —');hit('KeyE');if(!save().found.ev_debt)hit('KeyE')
+  check(save().found.ev_debt===1&&visible('Долговая расписка'),'гостиная после кабинета')
+  note('Старое сохранение, две комнаты за ночь · OK');await shot('living')
+ }
+ if(location.search.startsWith('?actor-')){
+  const which=location.search.slice(7)
+  const [x,z]=({irina:[7,-8.5],gleb:[8.5,-2.5],petr:[-18,8.5],levin:[-8.5,-8.5]})[which]
+  const slot='ochnaya-stavka-save-v1',snapshot=JSON.parse(storage.get(slot))
+  snapshot.gameState.position={x,z:z+.93,yaw:0,pitch:-.094}
+  storage.set(slot,JSON.stringify(snapshot))
+  await load();click('continue');tick(20);target('E —');hit('KeyE')
+  out.textContent='Голос · ожидание'
+  tick()
+  let frames=0
+  setInterval(()=>{tick();if(++frames%10===0&&!out.textContent.includes('OK'))out.textContent=out.textContent.replace(/ · кадр [0-9]+/,'')+' · кадр '+frames},50)
+  await new Promise(()=>{})
+ }
+ key('ShiftLeft');await walk('W',4);key('ShiftLeft','keyup');hit('Escape');check(Math.abs(save().position.z-.28)<.002,'Shift + W');click('back')
+ key('ShiftRight');await walk('S',4);key('ShiftRight','keyup')
+ await walk('W',40);await walk('A',23)
+ if(location.search==='?crime'){await walk('D',11);look(.934,-.188);await shot('crime')}
+ look(-1.036,-.616);await shot('body');target('тело профессора')
+ hit('KeyE');check(visible('Аркадий Вишневский')&&save().victimNight===1,'протокол осмотра');await shot('report')
+ hit('KeyB');check(visible('Осмотр тела профессора'),'зацепка об осмотре');hit('Escape');hit('KeyE')
+ look(1.036,.296);await shot('study');target('E —')
+ look(.099,.03);target('чашка');hit('KeyE')
+ check(Object.keys(save().found).length===1&&$('.view-item img')?.src.startsWith('data:image/'),'карточка')
+ await shot('cup');hit('KeyE');await shot('will');look(0,0)
+ check(save().found.ev_will&&save().found.ev_cup,'находки')
+ click('fromInspect');check(visible('Черновик'),'блокнот');hit('Escape');hit('Escape');tick()
+ note('Кабинет')
+ look(2.061,.24);await shot('doctor');target('Левин');hit('KeyE');await shot('talk')
+ const pos=JSON.stringify(save().position)
+ await walk('W',3);check(JSON.stringify(save().position)===pos,'диалог сдвинул')
+ for(const q of ['','   ','а'.repeat(301)]){await question(q);check(save().questions===6,'лимит')}
+ await question('Назовём визит «Синий конверт»?');await ready('ask')
+ await question('Как назвали визит?');await ready('ask');check(visible('Синий конверт')&&save().questions===4,'память')
+ click('fromTalk');select('filter','levin');check(visible('Синий конверт'),'фильтр')
+ click('back');click('back');look(-2.16,.05)
+ note('Допрос')
+ await walk('D',50);look(0,-.344);target('E —')
+ hit('KeyE');check(visible('Пустой флакон')&&save().night===1&&save().found.ev_vial===1,'второе место в ту же ночь')
+ click('back');await night();target('перечитать');hit('KeyE');check(visible('Пустой флакон'),'флакон')
+ click('back');note('Спальня')
+ const before=JSON.stringify(save())
+ click('accuse');click('back');check(before===JSON.stringify(save()),'отмена')
+ click('face');click('meet');await ready('back');await shot('face');check(visible('Ответ')&&save().confrontations===1,'ставка 1');click('back')
+ click('face');select('person0','irina');select('person1','gleb');click('meet');await ready('back');click('back')
+ check(save().confrontations===0&&save().questions===6,'ставка 2');note('Ставки')
+ await load();click('continue');tick();target('перечитать');check(save().night===2&&save().found.ev_vial===1&&save().victimNight===1,'возобновление')
+ note('Сохранение')
+ accuse('irina','inheritance','ev_vial');check(visible('Полная победа'),'победа');note('Победа')
+ click('restart');tick();check(visible('Коридор')&&save().history.length===0,'повтор')
+ accuse('irina','debt','');check(visible('Частичная победа'),'частичная')
+ click('restart');accuse('gleb','debt','');check(visible('Поражение'),'поражение')
+ click('restart');for(let i=0;i<4;i++)await night();click('end');check(visible('Время вышло'),'время')
+ note('Все исходы')
+ click('menu');click('generated');await ready('book');check(save().mode==='generated','генерация')
+ click('book');check(visible('Блокнот'),'блокнот');click('back');note('Новое дело')
+ await walk('W',10);await walk('A',23);look(Math.PI,-.31);target('E —');look(-Math.PI,.31);await walk('D',46)
+ look(Math.PI,-.53);target('E —');look(-Math.PI,.53);await walk('A',23)
+ await walk('S',27);await walk('A',53);await walk('S',19)
+ look(Math.PI,-.51);target('E —');look(-Math.PI,.51)
+ await walk('W',19);await walk('D',106);await walk('S',19)
+ look(Math.PI,-.51);target('E —');look(-Math.PI,.51)
+ await walk('W',19);await walk('A',53);await walk('W',20)
+ check(visible('Коридор'),'возврат');note('Все двери · OK')
+}}catch(e){note('ОШИБКА '+e.message);console.error(e)}
+</script>

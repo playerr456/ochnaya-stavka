@@ -1,0 +1,6 @@
+{
+  "name":"ochnaya-stavka","version":"1.0.0","private":true,"type":"module",
+  "scripts":{"build":"node tools/build.mjs","test":"node --test tests/game.test.js","preview":"node tools/preview.mjs"},
+  "dependencies":{"three":"0.170.0"},
+  "devDependencies":{"esbuild":"0.25.11","@fontsource/oswald":"5.2.6","@fontsource/golos-text":"5.2.6","@fontsource/pt-mono":"5.2.6"}
+}

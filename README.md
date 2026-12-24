@@ -1,6 +1,6 @@
 # Очная ставка
 
-**[Играть в браузере](https://playerr456.github.io/ochnaya-stavka/)** · [Скачать игру с исходниками](https://github.com/playerr456/ochnaya-stavka/archive/refs/heads/main.zip)
+**[Играть в WebSim](https://websim.com/p/7ffltdhvy8422ppz2wlj/2)** · [Играть без регистрации на GitHub Pages](https://playerr456.github.io/ochnaya-stavka/) · [Скачать игру с исходниками](https://github.com/playerr456/ochnaya-stavka/archive/refs/heads/main.zip)
 
 Сосновское, осень 1998 года. После юбилея профессора Вишневского находят мёртвым в кабинете. Дорогу размыло. У следователя Лаврова есть пять ночей, чтобы выяснить, кто из четверых подозреваемых лжёт и почему.
 
